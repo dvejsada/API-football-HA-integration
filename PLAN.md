@@ -49,11 +49,17 @@ core in 2026.11.
 - **Quota:**
   - Calls that return errors still count against the quota. `/status` doesn't count.
   - Headers report what's left: `x-ratelimit-requests-remaining` (per day) and `X-RateLimit-Remaining` (per minute).
-- **⚠️ The free plan is not enough to follow a team.**
-  - It covers seasons Year-4 to Year-2 only (currently 2022–2024).
-  - It blocks the `next` parameter, and probably `last`.
-  - It allows 100 requests/day and 10/min. Polling a live match every 60 s would use the whole day's quota on its own.
-  - In practice users need **Pro ($19/mo, 7,500/day, 300/min)** or higher. We detect the plan from `/status` and say so clearly.
+- **⚠️ The free plan probably can't follow the current season (to verify in M0).**
+  - The pricing page lists the same endpoints on every plan (Free $0 / 100 per day, Pro $16 / 7,500,
+    Ultra $26 / 75,000, Mega $36 / 150,000). It lists *endpoints* only and says nothing about *seasons*.
+  - Developers' reports from 2026 show the API rejecting current-season requests on Free keys, with HTTP 200 and
+    `errors.plan: "Free plans do not have access to this season, try from 2022 to 2024."`. Similar reports say
+    `next` is blocked (`"Free plans do not have access to the Next parameter."`) and that `date=` only allows about
+    ±1 day.
+  - Even if seasons were open, 100 requests/day and 10/min is tight: polling a live match every 60 s uses about
+    120 calls. On Free we'd poll every 3–5 min while live and refresh fixtures and standings daily.
+  - We read the plan from `/status`. Then we probe once: on `errors.plan` we raise a clear repair issue rather than
+    failing silently.
 - **Useful endpoints:**
   - `/leagues?team=X&current=true`: every competition the team plays this season, with `coverage` flags.
   - `/fixtures?team=X&season=S`: the full season across all competitions in one call. We work out next and last ourselves, so we don't need `next`/`last`.
@@ -162,6 +168,8 @@ headers from every response.
 
 **Budget for one team on Pro:** about 10 calls on a normal day; about 130 on a match day (2 h × 60/h plus
 standings and fixtures). That's under 2% of 7,500.
+**Budget on Free (100/day), if current seasons turn out to be accessible:** about 10 calls a day plus live polling every 3 min
+(about 45 calls per match). This becomes the default live interval when `/status` reports the Free plan.
 
 **Errors:**
 
@@ -250,8 +258,8 @@ dynamically when the competition set changes (*dynamic-devices*), for example wh
 
 ## 11. Decisions needed from you
 
-1. **API plan:** do you have, or plan to buy, a paid plan (Pro or above)? On Free the integration can only show
-   old seasons, so I'd treat Free as "unsupported but detected".
+1. **API plan:** which plan is your key on? A live call with it settles whether Free can read the current season
+   (M0, point 2–3 of §10). If it can't, Free is "detected and explained" and Pro ($16/mo) is required.
 2. **Multiple teams:** support several teams under one key through subentries from the start? Recommended.
 3. **Repo name and domain:** `api_football`, display name "API-Football"?
 4. **Your team:** which one, so I can record real fixtures and test against your competitions.
